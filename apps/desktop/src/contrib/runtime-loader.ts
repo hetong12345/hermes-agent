@@ -350,8 +350,15 @@ export function watchRuntimePlugins(): void {
     }
 
     try {
-      const { hermes_home } = await getStatus()
-      dirWatchId = (await desktop.watchDirectory(`${hermes_home}/desktop-plugins`)).id
+      // Same rule as the scanner: the watched root is the LOCAL Electron path,
+      // never the connected backend's hermes_home (#66899).
+      const root = await desktop.desktopPluginsRoot?.()
+
+      if (!root) {
+        return false
+      }
+
+      dirWatchId = (await desktop.watchDirectory(root)).id
 
       return true
     } catch {

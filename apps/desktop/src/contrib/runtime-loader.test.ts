@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HermesReadDirResult } from '@/global'
 import type * as HermesModule from '@/hermes'
 
-import { discoverRuntimePlugins } from './runtime-loader'
+import { discoverRuntimePlugins, watchRuntimePlugins } from './runtime-loader'
 
 // getStatus would supply the connected backend's hermes_home — a REMOTE path in
 // remote mode. The disk scanner must NOT derive the plugin root from it (#66899).
@@ -48,5 +48,26 @@ describe('scanDiskPlugins (#66899)', () => {
     await discoverRuntimePlugins()
 
     expect(readDir).not.toHaveBeenCalled()
+  })
+})
+
+describe('watchRuntimePlugins dir watch (#66899)', () => {
+  it('watches the Electron-resolved local root, never the backend hermes_home', async () => {
+    const onPreviewFileChanged = vi.fn()
+    const watchDirectory = vi.fn(async (path: string) => ({ id: `watch:${path}` }))
+
+    desktopPluginsRoot.mockResolvedValue('/local/.hermes/desktop-plugins')
+    readDir.mockResolvedValue({ entries: [] })
+    Object.assign(
+      (window as unknown as { hermesDesktop: object }).hermesDesktop,
+      { onPreviewFileChanged, watchDirectory }
+    )
+
+    watchRuntimePlugins()
+    await vi.waitFor(() => expect(watchDirectory).toHaveBeenCalled())
+
+    expect(watchDirectory).toHaveBeenCalledWith('/local/.hermes/desktop-plugins')
+    // The remote backend's hermes_home must never feed the local dir watch.
+    expect(getStatus).not.toHaveBeenCalled()
   })
 })
